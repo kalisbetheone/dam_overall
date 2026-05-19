@@ -173,10 +173,10 @@ dam-2/
     └── output/                      # Kết quả SQLMap phase{1,2,3}
 ```
 
-## Build dataset cỡ báo cáo
+## Build dataset 
 
-Pipeline mặc định sinh ~1000 events. Để có dataset cỡ báo cáo (~12K events) cho
-đánh giá nghiêm túc:
+Pipeline mặc định sinh ~1000 events. Để có dataset (~12K events) cho
+đánh giá:
 
 ```cmd
 cd dam-server
@@ -210,7 +210,7 @@ python reset_all.py
 
 Xoá: containers + volumes, logs/, output/, __pycache__, dam_report*.json.
 
-## Kết quả mong đợi (target docx 6.5)
+## Kết quả mong đợi (target)
 
 | Metric | Target | Đạt được |
 |---|---|---|
@@ -231,15 +231,3 @@ Xoá: containers + volumes, logs/, output/, __pycache__, dam_report*.json.
 | `build_dataset.py` | Orchestrator: simulate + SQLMap rounds + balance |
 | `run_demo.py` | One-command demo (batch hoặc realtime) |
 
-## Endpoints
-
-| URL | Mô tả |
-|---|---|
-| `http://localhost:5000` | Dashboard SSE |
-| `http://localhost:5000/api/report` | REST snapshot báo cáo |
-| `http://localhost:5000/api/refresh` | Trigger engine re-run |
-| `http://localhost:5000/stream` | Server-Sent Events |
-| `http://localhost:5001/search?name=` | Target Flask (SQLi GET) |
-| `http://localhost:5001/employee/<id>` | Target Flask (SQLi URI) |
-| `http://localhost:5001/login` | Target Flask (SQLi POST JSON) |
-| `http://localhost:8080` | Adminer DB UI |
