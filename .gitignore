@@ -1,0 +1,9 @@
+# Runtime data
+dam-server/logs/*.log
+dam-server/logs/*.json
+dam-server/dam_report*.json
+dam-attacker/output/phase*/
+__pycache__/
+*.pyc
+# Docker volumes  
+mysql-data/

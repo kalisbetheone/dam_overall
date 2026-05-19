@@ -1,0 +1,47 @@
+[mysqld]
+# ============================================================
+# Percona Audit Log Plugin  –  DAM Project
+# Ghi toàn bộ query ra JSON, dễ parse cho dam_engine.py
+# ============================================================
+
+# Tắt General Log (không cần nữa, Audit Plugin lo hết)
+general_log = 0
+
+# Bật Percona Audit Plugin
+plugin-load-add          = audit_log.so
+loose-audit_log_handler  = FILE
+loose-audit_log_format   = JSON
+# Policy = ALL = LOGINS + QUERIES (Percona chỉ nhận 1 giá trị).
+# Docx v2 ghi "QUERIES" nhưng engine cần Connect event cho 2 rule
+# (rule_root_login, rule_off_hours_access) → giữ ALL để có cả 2.
+loose-audit_log_policy   = ALL
+loose-audit_log_file     = /var/log/mysql/audit.log
+loose-audit_log_flush    = ON
+
+# Loại trừ các tài khoản nội bộ để log không bị nhiễu.
+# CHÚ Ý:
+#  - KHÔNG exclude root@localhost vì demo cần ghi root login để engine
+#    fire rule_root_login.
+#  - KHÔNG exclude backup_user vì Chương 3 docx yêu cầu workload có
+#    backup_user (2-4h sáng) — audit phải ghi để dashboard hiển thị.
+#    Rule R3 (data_export) sẽ whitelist backup_user ở tầng engine.
+loose-audit_log_exclude_accounts = 'monitoring@%'
+
+# Slow Query Log (hỗ trợ phát hiện time-based injection)
+slow_query_log           = 1
+slow_query_log_file      = /var/log/mysql/slow.log
+long_query_time          = 2
+
+# Error Log
+log_error                = /var/log/mysql/error.log
+log_timestamps           = SYSTEM
+
+# Đồng bộ timezone về UTC+7 (Asia/Ho_Chi_Minh).
+# Kết hợp với env TZ trong docker-compose để timestamp trong audit log
+# khớp với giờ thực của attacker. NOW(), CURDATE(), timestamp audit đều
+# theo +07:00.
+default-time-zone        = '+07:00'
+
+# Cho phép SELECT … INTO OUTFILE ghi vào /var/lib/mysql-files (mặc định
+# Percona). Đủ để engine bắt rule data_export. Nếu dùng "" có thể parse fail.
+secure_file_priv         = /var/lib/mysql-files/

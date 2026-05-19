@@ -1,0 +1,75 @@
+version: "3.8"
+
+networks:
+  dam-net:
+    driver: bridge
+
+services:
+
+  # ──────────────────────────────────────────
+  # Percona Server 8.0  –  nguồn audit log
+  # ──────────────────────────────────────────
+  dam-mysql:
+    # Build custom image để nhúng my-custom.cnf vào — tránh lỗi
+    # "World-writable config file ignored" của Windows bind mount.
+    build:
+      context: .
+      dockerfile: mysql/Dockerfile
+    image: dam-mysql:custom
+    container_name: dam-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass123
+      MYSQL_DATABASE: company_db
+      MYSQL_USER: app_user
+      MYSQL_PASSWORD: apppass123
+      # Bỏ qua tz-loader (~9000 root query vào time_zone tables) — noise audit log
+      MYSQL_INITDB_SKIP_TZINFO: "1"
+      # Đồng bộ giờ container về UTC+7 (Asia/Ho_Chi_Minh) → audit timestamp
+      # khớp với giờ thực của attacker. Cần kết hợp default-time-zone trong
+      # my-custom.cnf để MySQL global TZ cũng theo +07:00.
+      TZ: "Asia/Ho_Chi_Minh"
+    ports:
+      - "3306:3306"
+    volumes:
+      # init-sql và logs vẫn bind mount; chỉ my-custom.cnf là COPY trong image.
+      - ./init-sql:/docker-entrypoint-initdb.d:ro
+      - ./logs:/var/log/mysql
+    networks:
+      - dam-net
+
+  # ──────────────────────────────────────────
+  # Adminer  –  Web UI quản lý DB
+  # ──────────────────────────────────────────
+  dam-adminer:
+    image: adminer:latest
+    container_name: dam-adminer
+    restart: unless-stopped
+    environment:
+      TZ: "Asia/Ho_Chi_Minh"
+    ports:
+      - "8080:8080"
+    depends_on:
+      - dam-mysql
+    networks:
+      - dam-net
+
+  # ──────────────────────────────────────────
+  # Target App  –  Flask API dính lỗi SQLi
+  # ──────────────────────────────────────────
+  dam-target:
+    build: ./target-app
+    container_name: dam-target
+    restart: unless-stopped
+    environment:
+      DB_HOST: dam-mysql
+      DB_USER: webapp_user
+      DB_PASS: webapppass
+      DB_NAME: company_db
+      TZ: "Asia/Ho_Chi_Minh"
+    ports:
+      - "5001:5001"
+    depends_on:
+      - dam-mysql
+    networks:
+      - dam-net

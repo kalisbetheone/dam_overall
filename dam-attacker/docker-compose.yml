@@ -1,0 +1,23 @@
+version: "3.8"
+
+# ============================================================
+# CÁCH CHẠY:
+#   $ export TARGET_IP=192.168.1.7      # IP máy server
+#   $ docker compose run --rm dam-attacker
+#
+# Hoặc truyền inline:
+#   $ docker compose run --rm -e TARGET_IP=192.168.1.7 dam-attacker
+# ============================================================
+
+services:
+  dam-attacker:
+    build: ./attacker
+    container_name: dam-attacker
+    environment:
+      # Bắt buộc truyền TARGET_IP qua env; nếu không, run_sqlmap.sh sẽ fail.
+      # Dùng map syntax (KEY: VALUE) để tránh parser hiểu nhầm dấu ':?'
+      TARGET_IP: "${TARGET_IP:-192.168.248.224}"
+      TARGET_PORT: "${TARGET_PORT:-5001}"
+      TZ: "Asia/Ho_Chi_Minh"
+    volumes:
+      - ./output:/attack/output   # Kéo kết quả SQLMap ra ngoài máy host

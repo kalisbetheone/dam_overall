@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DAM — Database Activity Monitor</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+/* ── Reset & Variables ──────────────────────────────── */
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  /* Light theme */
+  --bg:       #f5f7fa;
+  --bg1:      #ffffff;
+  --bg2:      #f0f3f6;
+  --bg3:      #e8edf2;
+  --border:   #d0d7de;
+  --border2:  #c0c8d0;
+  --text:     #1f2937;
+  --text2:    #4b5563;
+  --text3:    #6b7280;
+
+  --crit:     #d93542;
+  --high:     #e07b2e;
+  --med:      #c79a2e;
+  --low:      #6b7280;
+  --safe:     #1f9d55;
+  --blue:     #2563eb;
+  --purple:   #7c3aed;
+
+  --crit-bg:  rgba(217,53,66,.10);
+  --high-bg:  rgba(224,123,46,.10);
+  --med-bg:   rgba(199,154,46,.12);
+  --low-bg:   rgba(107,114,128,.10);
+
+  --mono: 'IBM Plex Mono', monospace;
+  --sans: 'IBM Plex Sans', sans-serif;
+  --radius: 6px;
+}
+
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* ── Scanline overlay — disabled on light theme ──────── */
+body::before { content: none; }
+
+/* ── Header ────────────────────────────────────────── */
+header {
+  background: var(--bg1);
+  border-bottom: 1px solid var(--border);
+  padding: 0 28px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky; top: 0; z-index: 100;
+}
+
+.logo {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--mono); font-size: 13px; font-weight: 600;
+  letter-spacing: .04em;
+}
+.logo-icon {
+  width: 22px; height: 22px;
+  border: 2px solid var(--blue);
+  border-radius: 3px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; color: var(--blue);
+}
+.logo-text { color: var(--text); }
+.logo-sub  { color: var(--text2); font-weight: 400; margin-left: 6px; }
+
+.header-right {
+  display: flex; align-items: center; gap: 16px;
+}
+#generated-at {
+  font-family: var(--mono); font-size: 11px; color: var(--text3);
+}
+.btn {
+  font-family: var(--mono); font-size: 11px; font-weight: 600;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border2);
+  background: var(--bg3);
+  color: var(--text2);
+  cursor: pointer;
+  transition: all .15s;
+  letter-spacing: .04em;
+}
+.btn:hover { border-color: var(--blue); color: var(--blue); }
+.btn.active { background: rgba(37,99,235,.12); border-color: var(--blue); color: var(--blue); }
+
+/* ── Layout ─────────────────────────────────────────── */
+main { max-width: 1360px; margin: 0 auto; padding: 24px 28px; }
+
+/* ── Loading ────────────────────────────────────────── */
+#loading {
+  display: flex; align-items: center; justify-content: center;
+  height: 60vh;
+  font-family: var(--mono); font-size: 13px; color: var(--text2);
+}
+#loading::before {
+  content: '▸ ';
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink { 50% { opacity:0; } }
+
+/* ── Status bar ─────────────────────────────────────── */
+.status-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.status-card {
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  transition: border-color .15s;
+}
+.status-card:hover { border-color: var(--border2); }
+.status-card .sc-icon {
+  width: 36px; height: 36px; border-radius: 4px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; flex-shrink: 0;
+}
+.status-card .sc-val {
+  font-family: var(--mono); font-size: 24px; font-weight: 600;
+  line-height: 1;
+}
+.status-card .sc-label {
+  font-size: 11px; color: var(--text2);
+  text-transform: uppercase; letter-spacing: .08em; margin-top: 3px;
+}
+.sc-entries .sc-icon { background: rgba(37,99,235,.12); color: var(--blue); }
+.sc-entries .sc-val  { color: var(--blue); }
+.sc-alerts  .sc-icon { background: rgba(217,53,66,.12); color: var(--crit); }
+.sc-alerts  .sc-val  { color: var(--crit); }
+.sc-users   .sc-icon { background: rgba(124,58,237,.12); color: var(--purple); }
+.sc-users   .sc-val  { color: var(--purple); }
+.sc-tables  .sc-icon { background: rgba(31,157,85,.12);  color: var(--safe); }
+.sc-tables  .sc-val  { color: var(--safe); }
+
+/* ── Severity row ───────────────────────────────────── */
+.sev-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.sev-card {
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-left: 3px solid;
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  display: flex; align-items: center; gap: 12px;
+}
+.sev-card.c { border-left-color: var(--crit); }
+.sev-card.h { border-left-color: var(--high); }
+.sev-card.m { border-left-color: var(--med); }
+.sev-card.l { border-left-color: var(--low); }
+
+.sev-card .sev-num {
+  font-family: var(--mono); font-size: 30px; font-weight: 600; line-height: 1;
+}
+.sev-card.c .sev-num { color: var(--crit); }
+.sev-card.h .sev-num { color: var(--high); }
+.sev-card.m .sev-num { color: var(--med); }
+.sev-card.l .sev-num { color: var(--low); }
+.sev-card .sev-info { flex: 1; }
+.sev-card .sev-name {
+  font-size: 11px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .08em;
+}
+.sev-card.c .sev-name { color: var(--crit); }
+.sev-card.h .sev-name { color: var(--high); }
+.sev-card.m .sev-name { color: var(--med); }
+.sev-card.l .sev-name { color: var(--low); }
+.sev-card .sev-sub {
+  font-size: 11px; color: var(--text3); margin-top: 2px;
+}
+
+/* ── Charts grid ────────────────────────────────────── */
+.charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.panel {
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+}
+.panel.wide { grid-column: 1 / -1; }
+.panel-title {
+  font-family: var(--mono); font-size: 10px; font-weight: 600;
+  color: var(--text2); text-transform: uppercase; letter-spacing: .1em;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.panel-title span { color: var(--blue); }
+canvas { max-height: 220px; }
+
+/* ── Alert table ────────────────────────────────────── */
+.filter-bar {
+  display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap;
+}
+
+.tbl-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+table {
+  width: 100%; border-collapse: collapse;
+  font-size: 12px;
+}
+thead th {
+  font-family: var(--mono); font-size: 10px; font-weight: 600;
+  color: var(--text3); text-transform: uppercase; letter-spacing: .08em;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border2);
+  text-align: left;
+  position: sticky; top: 0;
+  background: var(--bg1);
+}
+tbody td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+tbody tr:hover td { background: var(--bg2); }
+
+.badge {
+  display: inline-block;
+  padding: 2px 7px; border-radius: 3px;
+  font-family: var(--mono); font-size: 10px; font-weight: 600;
+  letter-spacing: .04em;
+}
+.badge.CRITICAL { background: var(--crit-bg); color: var(--crit); border: 1px solid rgba(217,53,66,.25); }
+.badge.HIGH     { background: var(--high-bg); color: var(--high); border: 1px solid rgba(224,123,46,.25); }
+.badge.MEDIUM   { background: var(--med-bg);  color: var(--med);  border: 1px solid rgba(199,154,46,.25); }
+.badge.LOW      { background: var(--low-bg);  color: var(--low);  border: 1px solid rgba(107,114,128,.25); }
+
+.qprev {
+  font-family: var(--mono); font-size: 10px; color: var(--text3);
+  max-width: 340px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+  display: block;
+}
+.rule-tag {
+  font-family: var(--mono); font-size: 10px; color: var(--text2);
+}
+.ts-col {
+  font-family: var(--mono); font-size: 10px; color: var(--text3);
+  white-space: nowrap;
+}
+.empty-state {
+  text-align: center; padding: 40px;
+  font-family: var(--mono); font-size: 12px; color: var(--text3);
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">◈</div>
+    <span class="logo-text">DAM</span>
+    <span class="logo-sub">// Database Activity Monitor</span>
+  </div>
+  <div class="header-right">
+    <span id="generated-at">—</span>
+    <button class="btn" onclick="doRefresh(this)">⟳ Refresh</button>
+  </div>
+</header>
+
+<main>
+  <div id="loading">Đang tải dữ liệu…</div>
+
+  <div id="content" style="display:none">
+
+    <!-- Status bar -->
+    <div class="status-bar">
+      <div class="status-card sc-entries">
+        <div class="sc-icon">⬡</div>
+        <div>
+          <div class="sc-val" id="st-entries">0</div>
+          <div class="sc-label">Log entries</div>
+        </div>
+      </div>
+      <div class="status-card sc-alerts">
+        <div class="sc-icon">⚠</div>
+        <div>
+          <div class="sc-val" id="st-alerts">0</div>
+          <div class="sc-label">Total alerts</div>
+        </div>
+      </div>
+      <div class="status-card sc-users">
+        <div class="sc-icon">◉</div>
+        <div>
+          <div class="sc-val" id="st-users">0</div>
+          <div class="sc-label">Active users</div>
+        </div>
+      </div>
+      <div class="status-card sc-tables">
+        <div class="sc-icon">▦</div>
+        <div>
+          <div class="sc-val" id="st-tables">0</div>
+          <div class="sc-label">Tables accessed</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Severity row -->
+    <div class="sev-row">
+      <div class="sev-card c">
+        <div class="sev-num" id="sev-c">0</div>
+        <div class="sev-info">
+          <div class="sev-name">Critical</div>
+          <div class="sev-sub">Tấn công / Exfiltration</div>
+        </div>
+      </div>
+      <div class="sev-card h">
+        <div class="sev-num" id="sev-h">0</div>
+        <div class="sev-info">
+          <div class="sev-name">High</div>
+          <div class="sev-sub">Quyền / Dữ liệu nhạy cảm</div>
+        </div>
+      </div>
+      <div class="sev-card m">
+        <div class="sev-num" id="sev-m">0</div>
+        <div class="sev-info">
+          <div class="sev-name">Medium</div>
+          <div class="sev-sub">Hoạt động đáng chú ý</div>
+        </div>
+      </div>
+      <div class="sev-card l">
+        <div class="sev-num" id="sev-l">0</div>
+        <div class="sev-info">
+          <div class="sev-name">Low</div>
+          <div class="sev-sub">Thăm dò / Thông thường</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="charts-grid">
+      <div class="panel">
+        <div class="panel-title">Activity by <span>hour</span></div>
+        <canvas id="ch-hourly"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Query <span>types</span></div>
+        <canvas id="ch-types"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Queries per <span>user</span></div>
+        <canvas id="ch-users"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Tables <span>accessed</span></div>
+        <canvas id="ch-tables"></canvas>
+      </div>
+    </div>
+
+    <!-- Alert table -->
+    <div class="panel wide">
+      <div class="panel-title">Alert <span>log</span></div>
+      <div class="filter-bar">
+        <button class="btn active" onclick="flt('ALL',this)">ALL</button>
+        <button class="btn" onclick="flt('CRITICAL',this)">CRITICAL</button>
+        <button class="btn" onclick="flt('HIGH',this)">HIGH</button>
+        <button class="btn" onclick="flt('MEDIUM',this)">MEDIUM</button>
+        <button class="btn" onclick="flt('LOW',this)">LOW</button>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Severity</th>
+              <th>Rule</th>
+              <th>User</th>
+              <th>Description</th>
+              <th>Query preview</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="alert-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- #content -->
+</main>
+
+<script>
+let report = null;
+let allAlerts = [];
+let C = {};   // charts registry
+
+const GC = {   // chart grid color (light theme)
+  grid:   'rgba(0,0,0,.08)',
+  tick:   '#4b5563',
+  legend: '#1f2937',
+};
+
+function mkOpts(extra = {}) {
+  return {
+    responsive: true,
+    maintainAspectRatio: true,
+    animation: { duration: 400 },
+    plugins: {
+      legend: { labels: { color: GC.legend, font: { size: 10, family: "'IBM Plex Mono'" } } },
+      ...( extra.plugins || {} ),
+    },
+    scales: {
+      x: { ticks: { color: GC.tick, font: { size: 10 } }, grid: { color: GC.grid } },
+      y: { ticks: { color: GC.tick, font: { size: 10 } }, grid: { color: GC.grid } },
+      ...( extra.scales || {} ),
+    },
+    ...Object.fromEntries(Object.entries(extra).filter(([k]) => !['plugins','scales'].includes(k))),
+  };
+}
+
+async function load() {
+  try {
+    const r = await fetch('/api/report');
+    if (!r.ok) throw new Error('no report');
+    report = await r.json();
+    render();
+  } catch(e) {
+    document.getElementById('loading').textContent =
+      '▸ Chua co du lieu – chay: python3 dam_engine.py';
+  }
+}
+
+function render() {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('content').style.display = 'block';
+
+  document.getElementById('generated-at').textContent =
+    (report.generated_at || '').slice(0,19).replace('T',' ');
+
+  const s = report.summary || {};
+  document.getElementById('st-entries').textContent = (s.total_entries||0).toLocaleString();
+  document.getElementById('st-alerts').textContent  = (s.total_alerts||0).toLocaleString();
+  document.getElementById('st-users').textContent   = Object.keys(report.users||{}).length;
+  document.getElementById('st-tables').textContent  = Object.keys(report.tables_accessed||{}).length;
+
+  const sev = (s.alert_severity || {});
+  document.getElementById('sev-c').textContent = sev.CRITICAL || 0;
+  document.getElementById('sev-h').textContent = sev.HIGH     || 0;
+  document.getElementById('sev-m').textContent = sev.MEDIUM   || 0;
+  document.getElementById('sev-l').textContent = sev.LOW      || 0;
+
+  buildHourly();
+  buildTypes();
+  buildUsers();
+  buildTables();
+
+  allAlerts = report.alerts || [];
+  showAlerts(allAlerts);
+}
+
+function buildHourly() {
+  const d = report.hourly_activity || {};
+  const labels = [], vals = [];
+  for (let h=0; h<24; h++) {
+    const k = h.toString().padStart(2,'0');
+    labels.push(k+':00');
+    vals.push(d[k]||0);
+  }
+  if (C.hourly) C.hourly.destroy();
+  C.hourly = new Chart(document.getElementById('ch-hourly'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data: vals,
+        backgroundColor: vals.map((_,i) => (i<8||i>=18) ? 'rgba(217,53,66,.6)' : 'rgba(37,99,235,.55)'),
+        borderColor:      vals.map((_,i) => (i<8||i>=18) ? '#d93542' : '#2563eb'),
+        borderWidth: 1, borderRadius: 2,
+      }],
+    },
+    options: mkOpts({
+      plugins: { legend: { display: false } },
+    }),
+  });
+}
+
+function buildTypes() {
+  const d = report.query_types || {};
+  const labels = Object.keys(d), vals = Object.values(d);
+  const pal = ['#4da6ff','#2ecc71','#ffd166','#ff4757','#ff8c42','#9b72cf','#5e7a8a'];
+  if (C.types) C.types.destroy();
+  C.types = new Chart(document.getElementById('ch-types'), {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data: vals,
+        backgroundColor: pal.slice(0,labels.length), borderWidth: 0 }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: {
+        legend: { position: 'right',
+          labels: { color: GC.legend, font: { size: 10, family:"'IBM Plex Mono'" }, padding: 8 } },
+      },
+    },
+  });
+}
+
+function buildUsers() {
+  const d = report.users || {};
+  const sorted = Object.entries(d).sort((a,b)=>b[1]-a[1]);
+  if (C.users) C.users.destroy();
+  C.users = new Chart(document.getElementById('ch-users'), {
+    type: 'bar',
+    data: {
+      labels: sorted.map(e=>e[0]),
+      datasets: [{ data: sorted.map(e=>e[1]),
+        backgroundColor: 'rgba(124,58,237,.55)', borderColor: '#7c3aed',
+        borderWidth: 1, borderRadius: 2 }],
+    },
+    options: mkOpts({
+      indexAxis: 'y',
+      plugins: { legend: { display: false } },
+    }),
+  });
+}
+
+function buildTables() {
+  const d = report.tables_accessed || {};
+  const sorted = Object.entries(d).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  if (C.tables) C.tables.destroy();
+  C.tables = new Chart(document.getElementById('ch-tables'), {
+    type: 'bar',
+    data: {
+      labels: sorted.map(e=>e[0]),
+      datasets: [{ data: sorted.map(e=>e[1]),
+        backgroundColor: 'rgba(31,157,85,.55)', borderColor: '#1f9d55',
+        borderWidth: 1, borderRadius: 2 }],
+    },
+    options: mkOpts({
+      indexAxis: 'y',
+      plugins: { legend: { display: false } },
+    }),
+  });
+}
+
+function showAlerts(alerts) {
+  const tbody = document.getElementById('alert-body');
+  if (!alerts.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">// no alerts found</td></tr>';
+    return;
+  }
+  tbody.innerHTML = alerts.map(a => `
+    <tr>
+      <td><span class="badge ${a.severity}">${a.severity}</span></td>
+      <td class="rule-tag">${a.rule||''}</td>
+      <td>${a.user||''}</td>
+      <td>${a.description||''}</td>
+      <td><span class="qprev" title="${esc(a.query_preview||'')}">${esc(a.query_preview||'')}</span></td>
+      <td class="ts-col">${(a.timestamp||'').slice(11,19)}</td>
+    </tr>
+  `).join('');
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function flt(sev, btn) {
+  document.querySelectorAll('.filter-bar .btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  showAlerts(sev === 'ALL' ? allAlerts : allAlerts.filter(a=>a.severity===sev));
+}
+
+async function doRefresh(btn) {
+  const orig = btn.textContent;
+  btn.textContent = '… Đang phân tích';
+  btn.disabled = true;
+  try {
+    await fetch('/api/refresh');
+    await load();
+  } catch(e) { console.error(e); }
+  btn.textContent = orig;
+  btn.disabled = false;
+}
+
+// ── SSE: subscribe /stream + polling 5s luôn chạy song song ──
+load();
+
+// Polling 5s — luôn bật để chắc chắn dashboard cập nhật
+// kể cả khi SSE không deliver event (vd file ghi không atomic).
+const POLL_MS = 5000;
+setInterval(load, POLL_MS);
+console.info(`[poll] auto-reload mỗi ${POLL_MS}ms`);
+
+if (typeof EventSource !== 'undefined') {
+  const es = new EventSource('/stream');
+
+  es.addEventListener('init', (ev) => {
+    console.info('[SSE] connected', JSON.parse(ev.data));
+  });
+
+  // Khi engine sinh report mới → reload ngay (không phải đợi 5s)
+  es.addEventListener('report_update', (ev) => {
+    try {
+      const payload = JSON.parse(ev.data);
+      console.info('[SSE] report_update', payload.summary);
+      load();
+    } catch (e) { console.error(e); }
+  });
+
+  es.addEventListener('heartbeat', () => { /* silent */ });
+
+  es.onerror = (e) => {
+    console.warn('[SSE] connection error – tiếp tục với polling 5s', e);
+  };
+} else {
+  console.warn('Browser không hỗ trợ EventSource – chỉ dùng polling 5s');
+}
+</script>
+</body>
+</html>
